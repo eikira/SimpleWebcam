@@ -1,0 +1,176 @@
+name: Linux build
+
+# Actions -> Linux build -> Run workflow.
+# Every distribution is built in its own container, so each package is built against that distribution's own libraries.
+# With "release" ticked the packages land on the release page of the version in the file VERSION (tag v<version>);
+# title and description of that release come from CHANGELOG.md. See docs/RELEASING.md and docs/BUILDING-LINUX.md.
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: "Which distribution"
+        type: choice
+        default: all
+        options:
+          - all
+          - ubuntu-24.04
+          - ubuntu-26.04
+          - debian-12
+          - debian-13
+          - fedora
+          - arch
+      release:
+        description: "Put the packages on the GitHub release of this version (creates release and tag if needed)"
+        type: boolean
+        default: true
+  push:
+    paths:
+      - "linux/**"
+      - "common/**"
+      - "VERSION"
+      - "scripts/**"
+      - ".github/workflows/linux.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          CHOICE: ${{ github.event_name == 'workflow_dispatch' && inputs.distro || 'push' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          all_ = [
+            {"id": "ubuntu-24.04", "image": "ubuntu:24.04",     "kind": "deb",  "name": "Ubuntu 24.04 LTS"},
+            {"id": "ubuntu-26.04", "image": "ubuntu:26.04",     "kind": "deb",  "name": "Ubuntu 26.04 LTS"},
+            {"id": "debian-12",    "image": "debian:12",        "kind": "deb",  "name": "Debian 12 (bookworm)"},
+            {"id": "debian-13",    "image": "debian:13",        "kind": "deb",  "name": "Debian 13 (trixie)"},
+            {"id": "fedora",       "image": "fedora:latest",    "kind": "rpm",  "name": "Fedora (latest)"},
+            {"id": "arch",         "image": "archlinux:latest", "kind": "arch", "name": "Arch Linux"},
+          ]
+          c = os.environ["CHOICE"]
+          if c == "push":
+              sel = [d for d in all_ if d["id"] == "ubuntu-24.04"]   # quick check on every push
+          elif c == "all":
+              sel = all_
+          else:
+              sel = [d for d in all_ if d["id"] == c]
+          print("matrix=" + json.dumps({"include": sel}))
+          PY
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install build tools and libraries (Debian, Ubuntu)
+        if: matrix.kind == 'deb'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential cmake ninja-build pkg-config \
+            qt6-base-dev qt6-webengine-dev libpulse-dev
+
+      - name: Install build tools and libraries (Fedora)
+        if: matrix.kind == 'rpm'
+        run: |
+          dnf -y install git gcc-c++ cmake ninja-build pkgconf-pkg-config rpm-build \
+            qt6-qtbase-devel qt6-qtwebengine-devel qt6-qtwebchannel-devel qt6-qtdeclarative-devel qt6-qtpositioning-devel \
+            pulseaudio-libs-devel libglvnd-devel
+
+      - name: Install build tools and libraries (Arch)
+        if: matrix.kind == 'arch'
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja qt6-base qt6-webengine libpulse sudo
+
+      - uses: actions/checkout@v6
+
+      - name: Versions
+        run: |
+          cat /etc/os-release | head -3
+          cmake --version | head -1
+          g++ --version | head -1
+          echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+
+      - name: Build and test (Debian, Ubuntu, Fedora)
+        if: matrix.kind != 'arch'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -eu
+          FORMAT=DEB; [ "${{ matrix.kind }}" = rpm ] && FORMAT=RPM
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DSW_BUILD_TESTS=ON -DSW_PACKAGE_FORMAT=$FORMAT
+          cmake --build build-linux
+          build-linux/tests/sw_tests
+          cmake --build build-linux --target package
+          mkdir -p dist
+          for f in build-linux/simplewebcam*.deb build-linux/simplewebcam*.rpm; do
+            [ -f "$f" ] || continue
+            EXT="${f##*.}"
+            cp "$f" "dist/SimpleWebcam-${VER}-${{ matrix.id }}-x86_64.${EXT}"
+          done
+
+      - name: Build and test (Arch)
+        if: matrix.kind == 'arch'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -eu
+          cmake -S linux -B build-linux -G Ninja -DSW_BUILD_TESTS=ON -DSW_PACKAGE_FORMAT=NONE
+          cmake --build build-linux
+          build-linux/tests/sw_tests
+          # makepkg refuses to run as root
+          useradd -m builder
+          install -d -o builder -g builder /home/builder/pkg
+          cp linux/packaging/arch/PKGBUILD linux/packaging/arch/simplewebcam.install /home/builder/pkg/
+          chown builder:builder /home/builder/pkg/*
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          chmod -R a+rX "$GITHUB_WORKSPACE"
+          su builder -c "cd /home/builder/pkg && SW_SRC='$GITHUB_WORKSPACE' makepkg -f --nodeps --noconfirm"
+          mkdir -p dist
+          cp /home/builder/pkg/simplewebcam-*.pkg.tar.zst "dist/SimpleWebcam-${VER}-arch-x86_64.pkg.tar.zst"
+
+      - name: Checksums
+        run: |
+          set -eu
+          sh scripts/make-sha256.sh dist/SimpleWebcam-*
+          cat dist/*.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SimpleWebcam-linux-${{ matrix.id }}
+          path: dist/*
+
+  release:
+    # runs after all distributions finished; a distribution that failed is simply missing from the release
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: SimpleWebcam-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Put the packages on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_notes.py > /dev/null   # stops if CHANGELOG.md lacks this version
+          ls -l dist
+          bash scripts/release.sh dist/*
