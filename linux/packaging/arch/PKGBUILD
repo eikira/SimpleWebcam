@@ -1,0 +1,26 @@
+# Maintainer: eikira
+# Builds SimpleWebcam from the source tree given in SW_SRC (the repository root):
+#   SW_SRC=/path/to/repo makepkg -f
+pkgname=simplewebcam
+pkgver=$(tr -d ' \r\n' < "${SW_SRC:?set SW_SRC to the repository root}/VERSION")
+pkgrel=1
+pkgdesc="Virtual webcam with an HTML overlay and a virtual microphone"
+arch=(x86_64)
+url="https://github.com/eikira/SimpleWebcam"
+license=(MIT)
+depends=(qt6-base qt6-webengine libpulse)
+optdepends=('v4l2loopback-dkms: the virtual camera (needs matching kernel headers)'
+            'pipewire-pulse: sound server (or pulseaudio)')
+makedepends=(cmake ninja)
+options=(!debug)
+install=simplewebcam.install
+
+build() {
+  : "${SW_SRC:?set SW_SRC to the repository root}"
+  cmake -S "$SW_SRC/linux" -B "$srcdir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DSW_PACKAGE_FORMAT=NONE
+  cmake --build "$srcdir/build"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+}

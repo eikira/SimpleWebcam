@@ -1,0 +1,4 @@
+post_install() {
+  modprobe v4l2loopback 2>/dev/null || echo "simplewebcam: install v4l2loopback-dkms (and linux headers), then restart the computer to get the \"SimpleWebcam\" camera."
+}
+post_upgrade() { post_install; }
