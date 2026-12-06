@@ -1,6 +1,7 @@
 name: Windows build
 
 # Actions -> Windows build -> Run workflow.
+# It starts only when you press "Run workflow". Uploading files to the repository starts nothing.
 # The Windows version is cross-compiled with MinGW on a Linux machine and packed with NSIS: no Windows machine is needed.
 # With "release" ticked the installer lands on the release page of the version in the file VERSION (tag v<version>);
 # title and description of that release come from CHANGELOG.md. See docs/RELEASING.md.
@@ -19,24 +20,18 @@ on:
         description: "Download address of VBCABLE_Driver_Pack46.zip (empty: use windows/third_party/vbcable46/*.zip or the variable VBCABLE_WIN_ZIP_URL)"
         type: string
         default: ""
-  push:
-    paths:
-      - "windows/**"
-      - "common/**"
-      - "VERSION"
-      - "scripts/**"
-      - ".github/workflows/windows.yml"
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # a fixed Ubuntu version on purpose: "ubuntu-latest" moves on to a newer MinGW compiler without notice
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      BUNDLE_VB: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_vbcable || 'false' }}
-      RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release || 'false' }}
+      BUNDLE_VB: ${{ inputs.bundle_vbcable }}
+      RELEASE: ${{ inputs.release }}
     steps:
       - uses: actions/checkout@v6
 
@@ -44,7 +39,9 @@ jobs:
         run: |
           set -euo pipefail
           sh scripts/apply-version.sh            # copies the file VERSION into the Windows source files
-          echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+          VER="$(tr -d ' \r\n' < VERSION)"
+          case "$VER" in ''|*[!0-9.]*) echo "::error::VERSION is missing, empty or not like 1.2.3 (found: '$VER')"; exit 1 ;; esac
+          echo "VER=$VER" >> "$GITHUB_ENV"
           if [ "$RELEASE" = "true" ]; then python3 scripts/release_notes.py > /dev/null; fi   # stops early if CHANGELOG.md lacks this version
 
       - name: Install the compiler and the installer maker

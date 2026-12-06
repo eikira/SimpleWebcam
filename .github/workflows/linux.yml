@@ -1,6 +1,7 @@
 name: Linux build
 
 # Actions -> Linux build -> Run workflow.
+# It starts only when you press "Run workflow". Uploading files to the repository starts nothing.
 # Every distribution is built in its own container, so each package is built against that distribution's own libraries.
 # With "release" ticked the packages land on the release page of the version in the file VERSION (tag v<version>);
 # title and description of that release come from CHANGELOG.md. See docs/RELEASING.md and docs/BUILDING-LINUX.md.
@@ -23,13 +24,6 @@ on:
         description: "Put the packages on the GitHub release of this version (creates release and tag if needed)"
         type: boolean
         default: true
-  push:
-    paths:
-      - "linux/**"
-      - "common/**"
-      - "VERSION"
-      - "scripts/**"
-      - ".github/workflows/linux.yml"
 
 permissions:
   contents: write
@@ -40,9 +34,20 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the version and the changelog before anything is built
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          VER="$(tr -d ' \r\n' < VERSION)"
+          case "$VER" in ''|*[!0-9.]*) echo "::error::VERSION is missing, empty or not like 1.2.3 (found: '$VER')"; exit 1 ;; esac
+          if [ "$RELEASE" = "true" ]; then python3 scripts/release_notes.py > /dev/null; fi   # stops early if CHANGELOG.md lacks this version
+
       - id: m
         env:
-          CHOICE: ${{ github.event_name == 'workflow_dispatch' && inputs.distro || 'push' }}
+          CHOICE: ${{ inputs.distro }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -55,9 +60,7 @@ jobs:
             {"id": "arch",         "image": "archlinux:latest", "kind": "arch", "name": "Arch Linux"},
           ]
           c = os.environ["CHOICE"]
-          if c == "push":
-              sel = [d for d in all_ if d["id"] == "ubuntu-24.04"]   # quick check on every push
-          elif c == "all":
+          if c == "all":
               sel = all_
           else:
               sel = [d for d in all_ if d["id"] == c]
@@ -81,20 +84,21 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates build-essential cmake ninja-build pkg-config \
+          # "file" is needed by CPack to work out the package dependencies (the slim container images do not have it)
+          apt-get install -y --no-install-recommends git ca-certificates file build-essential cmake ninja-build pkg-config \
             qt6-base-dev qt6-webengine-dev libpulse-dev
 
       - name: Install build tools and libraries (Fedora)
         if: matrix.kind == 'rpm'
         run: |
-          dnf -y install git gcc-c++ cmake ninja-build pkgconf-pkg-config rpm-build \
+          dnf -y install git file gcc-c++ cmake ninja-build pkgconf-pkg-config rpm-build \
             qt6-qtbase-devel qt6-qtwebengine-devel qt6-qtwebchannel-devel qt6-qtdeclarative-devel qt6-qtpositioning-devel \
             pulseaudio-libs-devel libglvnd-devel
 
       - name: Install build tools and libraries (Arch)
         if: matrix.kind == 'arch'
         run: |
-          pacman -Syu --noconfirm --needed base-devel git cmake ninja qt6-base qt6-webengine libpulse sudo
+          pacman -Syu --noconfirm --needed base-devel git file cmake ninja qt6-base qt6-webengine libpulse sudo
 
       - uses: actions/checkout@v6
 
@@ -103,7 +107,9 @@ jobs:
           cat /etc/os-release | head -3
           cmake --version | head -1
           g++ --version | head -1
-          echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+          VER="$(tr -d ' \r\n' < VERSION)"
+          case "$VER" in ''|*[!0-9.]*) echo "::error::VERSION is missing, empty or not like 1.2.3 (found: '$VER')"; exit 1 ;; esac
+          echo "VER=$VER" >> "$GITHUB_ENV"
 
       - name: Build and test (Debian, Ubuntu, Fedora)
         if: matrix.kind != 'arch'
@@ -156,7 +162,7 @@ jobs:
 
   release:
     # runs after all distributions finished; a distribution that failed is simply missing from the release
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release }}
+    if: ${{ !cancelled() && inputs.release }}
     needs: build
     runs-on: ubuntu-latest
     steps:

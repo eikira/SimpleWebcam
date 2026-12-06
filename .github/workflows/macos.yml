@@ -1,6 +1,7 @@
 name: macOS build
 
 # Actions -> macOS build -> Run workflow, then pick the options.
+# It starts only when you press "Run workflow". Uploading files to the repository starts nothing.
 # With "release" ticked the .dmg lands on the release page of the version in the file VERSION (tag v<version>);
 # title and description of that release come from CHANGELOG.md. See docs/RELEASING.md and docs/BUILDING-MACOS.md.
 on:
@@ -34,13 +35,6 @@ on:
         description: "Download address of the VB-CABLE macOS .dmg (empty: use macos/third_party/*.dmg or the VBCABLE_DMG_URL variable)"
         type: string
         default: ""
-  push:
-    paths:
-      - "macos/**"
-      - "common/**"
-      - "VERSION"
-      - "scripts/**"
-      - ".github/workflows/macos.yml"
 
 permissions:
   contents: write
@@ -52,15 +46,17 @@ jobs:
     env:
       SIGNING: ${{ inputs.signing || 'adhoc-test' }}
       ARCH_CHOICE: ${{ inputs.arch || 'universal' }}
-      RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release || 'false' }}
-      BUNDLE_VB: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_vbcable || 'false' }}
+      RELEASE: ${{ inputs.release }}
+      BUNDLE_VB: ${{ inputs.bundle_vbcable }}
     steps:
       - uses: actions/checkout@v6
 
       - name: Version
         run: |
           set -euo pipefail
-          echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+          VER="$(tr -d ' \r\n' < VERSION)"
+          case "$VER" in ''|*[!0-9.]*) echo "::error::VERSION is missing, empty or not like 1.2.3 (found: '$VER')"; exit 1 ;; esac
+          echo "VER=$VER" >> "$GITHUB_ENV"
           if [ "$RELEASE" = "true" ]; then python3 scripts/release_notes.py > /dev/null; fi   # stops early if CHANGELOG.md lacks this version
 
       - name: Swift version
