@@ -33,7 +33,10 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     static func cameras() -> [CameraInfo]
     {
-        AVCaptureDevice.devices(for: .video)
+        var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera, .continuityCamera, .deskViewCamera]
+        if #available(macOS 14.0, *) { types.append(.external) } else { types.append(.externalUnknown) }
+        let found = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified).devices
+        return found
             .filter { !$0.localizedName.lowercased().contains("simplewebcam") }
             .map { CameraInfo(uid: $0.uniqueID, name: $0.localizedName) }
     }
