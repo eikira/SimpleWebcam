@@ -1,13 +1,12 @@
 # build output
-out*/
+windows/out*/
+linux/build*/
+macos/build-*/
 *.o
 *.exe
 *.dll
-!third_party/WebView2Loader.dll
+!windows/third_party/WebView2Loader.dll
 
-# VB-CABLE driver pack: download it yourself, see third_party/vbcable46/README.md
-third_party/vbcable46/*
-!third_party/vbcable46/README.md
-
-macos/build-*/
-linux/build*/
+# VB-CABLE driver pack (Windows): download it yourself, see windows/third_party/vbcable46/README.md
+windows/third_party/vbcable46/*
+!windows/third_party/vbcable46/README.md
