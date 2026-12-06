@@ -1,0 +1,105 @@
+name: Windows build
+
+# Actions -> Windows build -> Run workflow.
+# The Windows version is cross-compiled with MinGW on a Linux machine and packed with NSIS: no Windows machine is needed.
+# With "release" ticked the installer lands on the release page of the version in the file VERSION (tag v<version>);
+# title and description of that release come from CHANGELOG.md. See docs/RELEASING.md.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Put the installer on the GitHub release of this version (creates release and tag if needed)"
+        type: boolean
+        default: true
+      bundle_vbcable:
+        description: "Bundle the VB-CABLE driver pack (unmodified) into the installer"
+        type: boolean
+        default: true
+      vbcable_url:
+        description: "Download address of VBCABLE_Driver_Pack46.zip (empty: use windows/third_party/vbcable46/*.zip or the variable VBCABLE_WIN_ZIP_URL)"
+        type: string
+        default: ""
+  push:
+    paths:
+      - "windows/**"
+      - "common/**"
+      - "VERSION"
+      - "scripts/**"
+      - ".github/workflows/windows.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUNDLE_VB: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_vbcable || 'false' }}
+      RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release || 'false' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Version
+        run: |
+          set -euo pipefail
+          sh scripts/apply-version.sh            # copies the file VERSION into the Windows source files
+          echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+          if [ "$RELEASE" = "true" ]; then python3 scripts/release_notes.py > /dev/null; fi   # stops early if CHANGELOG.md lacks this version
+
+      - name: Install the compiler and the installer maker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 nsis zip unzip
+
+      - name: Find the VB-CABLE driver pack
+        if: env.BUNDLE_VB == 'true'
+        env:
+          URL_INPUT: ${{ inputs.vbcable_url }}
+          URL_VAR: ${{ vars.VBCABLE_WIN_ZIP_URL }}
+        run: |
+          set -euo pipefail
+          ZIP=""
+          for f in windows/third_party/vbcable46/*.zip; do [ -f "$f" ] && ZIP="$f" && break; done
+          if [ -z "$ZIP" ]; then
+            URL="${URL_INPUT:-$URL_VAR}"
+            if [ -z "$URL" ]; then
+              echo "::error::No VB-CABLE pack. Put VBCABLE_Driver_Pack46.zip into windows/third_party/vbcable46/, or give 'vbcable_url', or set the variable VBCABLE_WIN_ZIP_URL. (Or untick 'Bundle the VB-CABLE driver pack'.)"
+              exit 1
+            fi
+            curl -fL --retry 3 -o "$RUNNER_TEMP/vbcable.zip" "$URL"
+            ZIP="$RUNNER_TEMP/vbcable.zip"
+          fi
+          echo "VB-CABLE pack: $ZIP  sha256 $(sha256sum "$ZIP" | cut -d' ' -f1)"
+          unzip -oq "$ZIP" -d windows/third_party/vbcable46
+          # the pack itself must not end up inside the installer
+          case "$ZIP" in windows/third_party/*) rm -f -- "$ZIP" ;; esac
+          [ -f windows/third_party/vbcable46/VBCABLE_Setup_x64.exe ] || { echo "::error::VBCABLE_Setup_x64.exe not found after unzipping"; exit 1; }
+
+      - name: Build (app, camera DLL, service, installer)
+        run: |
+          set -euo pipefail
+          OUT=out sh windows/build_mingw.sh 2>&1 | tee build-log.txt
+          mkdir -p dist
+          (cd windows/out && zip -q "../../dist/SimpleWebcam-Setup-${VER}.zip" "SimpleWebcam-Setup-${VER}.exe")
+          sh scripts/make-sha256.sh "dist/SimpleWebcam-Setup-${VER}.zip"
+          cat "dist/SimpleWebcam-Setup-${VER}.zip.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SimpleWebcam-${{ env.VER }}-Windows-installer
+          path: dist/*
+
+      - name: Put the installer on the release
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release.sh "dist/SimpleWebcam-Setup-${VER}.zip" "dist/SimpleWebcam-Setup-${VER}.zip.sha256"
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log-windows
+          path: build-log.txt
+          if-no-files-found: ignore

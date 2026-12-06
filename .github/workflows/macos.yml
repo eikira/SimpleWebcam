@@ -1,0 +1,180 @@
+name: macOS build
+
+# Actions -> macOS build -> Run workflow, then pick the options.
+# With "release" ticked the .dmg lands on the release page of the version in the file VERSION (tag v<version>);
+# title and description of that release come from CHANGELOG.md. See docs/RELEASING.md and docs/BUILDING-MACOS.md.
+on:
+  workflow_dispatch:
+    inputs:
+      signing:
+        description: "Signing"
+        type: choice
+        default: adhoc-test
+        options:
+          - adhoc-test            # no certificate needed: the app runs, but macOS will NOT install the camera
+          - developer-id          # signed with your Developer ID (secrets needed, see docs/BUILDING-MACOS.md)
+          - developer-id-notarized # signed and notarized by Apple (what you give to other people)
+      arch:
+        description: "Processor"
+        type: choice
+        default: universal
+        options:
+          - universal   # Apple silicon and Intel
+          - arm64       # Apple silicon only
+          - x86_64      # Intel only
+      release:
+        description: "Put the .dmg on the GitHub release of this version (creates release and tag if needed)"
+        type: boolean
+        default: true
+      bundle_vbcable:
+        description: "Bundle the VB-CABLE package (unmodified) into the app"
+        type: boolean
+        default: true
+      vbcable_url:
+        description: "Download address of the VB-CABLE macOS .dmg (empty: use macos/third_party/*.dmg or the VBCABLE_DMG_URL variable)"
+        type: string
+        default: ""
+  push:
+    paths:
+      - "macos/**"
+      - "common/**"
+      - "VERSION"
+      - "scripts/**"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      SIGNING: ${{ inputs.signing || 'adhoc-test' }}
+      ARCH_CHOICE: ${{ inputs.arch || 'universal' }}
+      RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release || 'false' }}
+      BUNDLE_VB: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_vbcable || 'false' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Version
+        run: |
+          set -euo pipefail
+          echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+          if [ "$RELEASE" = "true" ]; then python3 scripts/release_notes.py > /dev/null; fi   # stops early if CHANGELOG.md lacks this version
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Logic tests (ducking, audio buffer)
+        run: bash macos/run-tests.sh
+
+      - name: Compile check of the shared C++ ducking (keeps duck.h and the Swift port in step)
+        run: |
+          clang++ -std=c++17 -x c++-header -fsyntax-only common/duck.h
+
+      - name: Find the VB-CABLE package
+        if: env.BUNDLE_VB == 'true'
+        env:
+          URL_INPUT: ${{ inputs.vbcable_url }}
+          URL_VAR: ${{ vars.VBCABLE_DMG_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vb" "$RUNNER_TEMP/vbcable"
+          DMG=""
+          for f in macos/third_party/*.dmg; do [ -f "$f" ] && DMG="$f" && break; done
+          if [ -z "$DMG" ]; then
+            URL="${URL_INPUT:-$URL_VAR}"
+            if [ -z "$URL" ]; then
+              echo "::error::No VB-CABLE package. Put the .dmg in macos/third_party/, or give 'vbcable_url', or set the variable VBCABLE_DMG_URL. (Or untick 'Bundle the VB-CABLE package'.)"
+              exit 1
+            fi
+            curl -fL --retry 3 -o "$RUNNER_TEMP/vbcable.dmg" "$URL"
+            DMG="$RUNNER_TEMP/vbcable.dmg"
+          fi
+          echo "VB-CABLE dmg: $DMG  sha256 $(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/vb" "$DMG" >/dev/null
+          PKG="$(find "$RUNNER_TEMP/vb" -maxdepth 2 -name '*.pkg' | head -n 1)"
+          [ -n "$PKG" ] || { echo "::error::No .pkg inside the VB-CABLE dmg"; exit 1; }
+          cp "$PKG" "$RUNNER_TEMP/vbcable/vb-cable-installer.pkg"
+          hdiutil detach "$RUNNER_TEMP/vb" >/dev/null
+          echo "VBCABLE_PKG=$RUNNER_TEMP/vbcable/vb-cable-installer.pkg" >> "$GITHUB_ENV"
+
+      - name: Import the signing certificate and profiles
+        if: env.SIGNING != 'adhoc-test'
+        env:
+          CERT_P12_B64: ${{ secrets.MACOS_CERT_P12_B64 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          TEAM: ${{ secrets.MACOS_TEAM_ID }}
+          APP_PROFILE_B64: ${{ secrets.MACOS_APP_PROFILE_B64 }}
+          EXT_PROFILE_B64: ${{ secrets.MACOS_EXT_PROFILE_B64 }}
+        run: |
+          set -euo pipefail
+          for v in CERT_P12_B64 CERT_PASSWORD SIGN_IDENTITY TEAM APP_PROFILE_B64 EXT_PROFILE_B64; do
+            [ -n "${!v}" ] || { echo "::error::Secret for $v is missing (see docs/BUILDING-MACOS.md)"; exit 1; }
+          done
+          KC="$RUNNER_TEMP/build.keychain-db"; PW="$(uuidgen)"
+          echo "$CERT_P12_B64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$PW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PW" "$KC"
+          security list-keychains -d user -s "$KC" login.keychain-db
+          echo "$APP_PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/app.provisionprofile"
+          echo "$EXT_PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/ext.provisionprofile"
+          {
+            echo "SIGN_MODE=developer-id"
+            echo "TEAM_ID=$TEAM"
+            echo "CODESIGN_IDENTITY=$SIGN_IDENTITY"
+            echo "APP_PROFILE=$RUNNER_TEMP/app.provisionprofile"
+            echo "EXT_PROFILE=$RUNNER_TEMP/ext.provisionprofile"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the app and the .dmg
+        env:
+          NOTARIZE: ${{ env.SIGNING == 'developer-id-notarized' && '1' || '0' }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          case "$ARCH_CHOICE" in
+            universal) export ARCHS="arm64 x86_64" ;;
+            *) export ARCHS="$ARCH_CHOICE" ;;
+          esac
+          export VERSION="$VER" BUILD="$GITHUB_RUN_NUMBER" OUT="build-ci"
+          cd macos
+          bash ./build.sh 2>&1 | tee ../build-log.txt
+
+      - name: Name the files
+        run: |
+          set -euo pipefail
+          case "$SIGNING" in
+            adhoc-test) SUFFIX="-unsigned-test" ;;
+            developer-id) SUFFIX="-signed-not-notarized" ;;
+            *) SUFFIX="" ;;
+          esac
+          mkdir -p dist
+          cp "macos/build-ci/SimpleWebcam-${VER}-macOS.dmg" "dist/SimpleWebcam-${VER}-macOS-${ARCH_CHOICE}${SUFFIX}.dmg"
+          sh scripts/make-sha256.sh dist/*.dmg
+          cat dist/*.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SimpleWebcam-${{ env.VER }}-macOS-${{ env.SIGNING }}-${{ env.ARCH_CHOICE }}
+          path: dist/*
+
+      - name: Put the .dmg on the release
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release.sh dist/*.dmg dist/*.sha256
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log-macos
+          path: build-log.txt
+          if-no-files-found: ignore
