@@ -64,16 +64,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         do
         {
-            try dev.lockForConfiguration()
-            dev.activeFormat = dev.formats[mode.formatIndex]
-            let duration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(mode.fps.rounded()))))
-            dev.activeVideoMinFrameDuration = duration
-            dev.activeVideoMaxFrameDuration = duration
-            dev.unlockForConfiguration()
-
             let inp = try AVCaptureDeviceInput(device: dev)
             session.beginConfiguration()
-            session.sessionPreset = .inputPriority
             for old in session.inputs { session.removeInput(old) }
             guard session.canAddInput(inp) else
             {
@@ -88,6 +80,14 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             output.setSampleBufferDelegate(self, queue: queue)
             if !session.outputs.contains(output), session.canAddOutput(output) { session.addOutput(output) }
             session.commitConfiguration()
+
+            // on the Mac, choosing the device's format directly is what the "input priority" preset does on iOS
+            try dev.lockForConfiguration()
+            dev.activeFormat = dev.formats[mode.formatIndex]
+            let duration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(mode.fps.rounded()))))
+            dev.activeVideoMinFrameDuration = duration
+            dev.activeVideoMaxFrameDuration = duration
+            dev.unlockForConfiguration()
         }
         catch
         {
