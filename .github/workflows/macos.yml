@@ -61,7 +61,7 @@ jobs:
         run: swift --version
 
       - name: Logic tests (ducking, audio buffer)
-        run: macos/run-tests.sh
+        run: bash macos/run-tests.sh
 
       - name: Compile check of the shared C++ ducking (keeps duck.h and the Swift port in step)
         run: |
@@ -139,7 +139,7 @@ jobs:
           esac
           export VERSION="$APP_VERSION" BUILD="$GITHUB_RUN_NUMBER" OUT="build-ci"
           cd macos
-          ./build.sh 2>&1 | tee ../build-log.txt
+          bash ./build.sh 2>&1 | tee ../build-log.txt
 
       - name: Upload the .dmg
         uses: actions/upload-artifact@v4
