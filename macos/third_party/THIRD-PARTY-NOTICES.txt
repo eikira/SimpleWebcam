@@ -1,0 +1,20 @@
+SimpleWebcam - third-party components
+=====================================
+
+WebView2Loader.dll
+  Copyright (C) Microsoft Corporation. All rights reserved.
+  Part of the Microsoft Edge WebView2 SDK, redistributed unmodified under the
+  terms of the WebView2 SDK license (BSD 3-Clause style). It locates the
+  Microsoft Edge WebView2 Runtime that is already part of Windows 11 and is
+  used to render the HTML overlay.
+  https://developer.microsoft.com/microsoft-edge/webview2/
+
+VB-CABLE (virtual audio cable driver)
+  Copyright (C) V.Burel / VB-Audio. All rights reserved.
+  The free donationware version is installed together with SimpleWebcam, AS IS and
+  unmodified, as permitted by https://vb-audio.com/Services/licensing.htm. It provides
+  the virtual microphone. Please support the author: https://vb-audio.com/Cable/
+
+The SimpleWebcam source code itself is MIT licensed (see LICENSE). The VB-CABLE driver is
+freeware/donationware, not open source: it is not part of the repository and is only carried
+by the release installer.
