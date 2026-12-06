@@ -25,7 +25,7 @@ must be signed with a paid Apple Developer ID and a provisioning profile. For th
 | Bundle VB-CABLE | on/off (the package is copied unmodified into the app) |
 | VB-CABLE download address | optional (see below) |
 
-The version is the one in the file `VERSION`. The result is an artifact with the `.dmg` and its `.sha256`, and the build log is always attached; with *Release* ticked the same files land on the release page. The file name says what it is: `SimpleWebcam-<version>-macOS-<processor>.dmg` is notarized, `...-signed-not-notarized.dmg` is signed only, `...-unsigned-test.dmg` cannot install the camera. A push that touches `macos/` runs an `adhoc-test` compile check without release and without VB-CABLE.
+The version is the one in the file `VERSION`. The result is an artifact with the `.dmg` and its `.sha256`, and the build log is always attached; with *Release* ticked the same files land on the release page. The file name says what it is: `SimpleWebcam-<version>-macOS-<processor>.dmg` is notarized, `...-signed-not-notarized.dmg` is signed only, `...-unsigned-test.dmg` cannot install the camera.
 
 ### VB-CABLE package
 

@@ -2,6 +2,12 @@
 #include "../common/sw_log.h"
 #include <propvarutil.h>
 
+// Pixel-format codes for MFCreate2DMediaBuffer. They are written out as numbers because the MAKEFOURCC macro is no
+// longer pulled in by the MinGW-w64 headers used here (it was in older ones); the static_assert pins the value.
+static constexpr DWORD kFourccNv12 = 0x3231564E;     // the four letters 'N' 'V' '1' '2', first letter in the lowest byte
+static constexpr DWORD kD3dFmtX8R8G8B8 = 22;         // D3DFMT_X8R8G8B8
+static_assert(kFourccNv12 == (DWORD('N') | (DWORD('V') << 8) | (DWORD('1') << 16) | (DWORD('2') << 24)), "NV12 fourcc");
+
 MediaStream::MediaStream()
     : m_ref(1), m_lock(SRWLOCK_INIT), m_id(0), m_state(MF_STREAM_STATE_STOPPED), m_format(GUID_NULL), m_source(nullptr),
       m_allocatorReady(false), m_frameCount(0), m_thread(nullptr), m_wakeEvent(nullptr),
@@ -265,7 +271,7 @@ HRESULT MediaStream::BuildSample(IMFSample** out)
     {
         // No allocator from Frame Server (e.g. loaded in a test harness).
         SW_RETURN_IF_FAILED(MFCreateSample(&sample));
-        SW_RETURN_IF_FAILED(MFCreate2DMediaBuffer(W, H, nv12 ? MAKEFOURCC('N', 'V', '1', '2') : 22 /* D3DFMT_X8R8G8B8 */,
+        SW_RETURN_IF_FAILED(MFCreate2DMediaBuffer(W, H, nv12 ? kFourccNv12 : kD3dFmtX8R8G8B8,
                                                   FALSE, &buffer));
         SW_RETURN_IF_FAILED(sample->AddBuffer(buffer.Get()));
     }

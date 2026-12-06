@@ -1,10 +1,10 @@
 # Building SimpleWebcam for Windows
 
-The Windows version lives in `windows/`. It is cross-compiled for Windows x64 with MinGW-w64 on Linux (tested on Ubuntu 24.04). Nothing else is needed: no Visual Studio, no NuGet, no CMake. Everything is linked statically, so no runtime DLLs ship with the app (important, because Windows' camera service loads `SimpleWebcamSource.dll`).
+The Windows version lives in `windows/`. It is cross-compiled for Windows x64 with MinGW-w64 on Linux (tested on Ubuntu 24.04 and 26.04). Nothing else is needed: no Visual Studio, no NuGet, no CMake. Everything is linked statically, so no runtime DLLs ship with the app (important, because Windows' camera service loads `SimpleWebcamSource.dll`).
 
 ## On GitHub
 
-**Actions** -> **Windows build** -> **Run workflow** does everything below on a GitHub machine and, with *release* ticked, puts `SimpleWebcam-Setup-<version>.zip` on the release of the current version (see [RELEASING.md](RELEASING.md)). To bundle the VB-CABLE driver, upload `VBCABLE_Driver_Pack46.zip` (unmodified) into `windows/third_party/vbcable46/` first, or give its address in the input `vbcable_url`, or set the repository variable `VBCABLE_WIN_ZIP_URL`; untick *Bundle the VB-CABLE driver pack* to build without it. The artifact `SimpleWebcam-<version>-Windows-installer` is the same zip. A push that touches `windows/` runs a quick compile check without driver and without release.
+**Actions** -> **Windows build** -> **Run workflow** does everything below on a GitHub machine and, with *release* ticked, puts `SimpleWebcam-Setup-<version>.zip` on the release of the current version (see [RELEASING.md](RELEASING.md)). To bundle the VB-CABLE driver, upload `VBCABLE_Driver_Pack46.zip` (unmodified) into `windows/third_party/vbcable46/` first, or give its address in the input `vbcable_url`, or set the repository variable `VBCABLE_WIN_ZIP_URL`; untick *Bundle the VB-CABLE driver pack* to build without it. The artifact `SimpleWebcam-<version>-Windows-installer` is the same zip. The workflow runs on Ubuntu 24.04, fixed on purpose, so that a newer GitHub image cannot change the compiler unnoticed.
 
 ## 1. Toolchain
 
@@ -12,7 +12,7 @@ The Windows version lives in `windows/`. It is cross-compiled for Windows x64 wi
 sudo apt install g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 nsis
 ```
 
-Tested with GCC 13 (`x86_64-w64-mingw32-g++-posix`), binutils 2.41, NSIS 3.09. `windres` comes with binutils. Other compilers can be chosen with `CXX=... WINDRES=...`.
+Tested with GCC 13.2 (`x86_64-w64-mingw32-g++-posix`) on Ubuntu 24.04 (mingw-w64 11.0.1, binutils 2.41, NSIS 3.09) and on Ubuntu 26.04 (mingw-w64 13.0.0, binutils 2.45, NSIS 3.10). `windres` comes with binutils. Other compilers can be chosen with `CXX=... WINDRES=...`.
 
 ## 2. VB-CABLE driver (optional but recommended)
 

@@ -17,14 +17,14 @@ The Linux version lives in `linux/` (Qt 6). It shares only `common/duck.h` with 
 
 - Every distribution is its own job: one failing does not stop the others. Download the artifacts `SimpleWebcam-linux-<distribution>` from the run's summary page.
 - With *release* ticked, all packages that were built land on the release of the current version (see [RELEASING.md](RELEASING.md)). A distribution that failed is simply missing there.
-- A push that touches `linux/` runs a quick Ubuntu 24.04 check, without release.
+- Nothing starts by itself: uploading files to the repository does not run a build, only **Run workflow** does.
 - If a container image name stops existing (a new distribution release replaces an old one), change its `image` in the `plan` job of `.github/workflows/linux.yml`.
 - A package is meant for the distribution it was built on: its dependency list is generated from the libraries in that container.
 
 ## Build by hand (Ubuntu 24.04 and newer)
 
 ```sh
-sudo apt install build-essential cmake ninja-build pkg-config \
+sudo apt install build-essential cmake ninja-build pkg-config file \
   qt6-base-dev qt6-webengine-dev libpulse-dev \
   v4l2loopback-dkms pulseaudio-utils
 
@@ -42,7 +42,7 @@ cmake -S linux -B build-linux -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DSW_PACKAGE_
 cmake --build build-linux --target package
 ```
 
-- **Fedora** build packages: `gcc-c++ cmake ninja-build rpm-build qt6-qtbase-devel qt6-qtwebengine-devel qt6-qtwebchannel-devel qt6-qtdeclarative-devel qt6-qtpositioning-devel pulseaudio-libs-devel libglvnd-devel`. The camera module `kmod-v4l2loopback` comes from RPM Fusion and is only suggested.
+- **Fedora** build packages: `gcc-c++ cmake ninja-build rpm-build file qt6-qtbase-devel qt6-qtwebengine-devel qt6-qtwebchannel-devel qt6-qtdeclarative-devel qt6-qtpositioning-devel pulseaudio-libs-devel libglvnd-devel`. The camera module `kmod-v4l2loopback` comes from RPM Fusion and is only suggested.
 - **Arch**: `SW_SRC=<repository root> makepkg -f` inside `linux/packaging/arch/`, as a normal user.
 - The AppArmor profile is part of the `.deb` only.
 

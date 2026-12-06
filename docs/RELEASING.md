@@ -17,7 +17,7 @@ One version number, one release page, three workflows. You never write a release
 4. **Actions** -> pick **Windows build**, **Linux build** and **macOS build** one after another -> **Run workflow**. Leave *Release* ticked. Windows and macOS need their driver packs in place (see the build guides).
 5. **Releases** (right side of the repository page): the release `v0.9.0` holds everything built so far. Run a platform later and its files join the same release.
 
-A workflow fails at its very first step, before any long build, when `CHANGELOG.md` has no section for the version in `VERSION`.
+Before any long build, every workflow stops when `VERSION` is missing or is not of the form `1.2.3`, and, with *Release* ticked, when `CHANGELOG.md` has no section for that version (Windows and macOS in their first step, Linux in its planning step).
 
 ## File names on the release
 
@@ -33,7 +33,7 @@ Every file has a `<file>.sha256` next to it (`sha256sum -c` or `shasum -a 256 -c
 
 - **Re-running** a workflow replaces its files on the release (same name) and refreshes the description.
 - **The tag stays** on the commit of the first run. If you changed code after the first platform was built and want one consistent tag, delete the release and the tag on GitHub (release page -> delete; **Code** -> **Tags** -> delete) and run the workflows again. Normally a new version number is the cleaner way.
-- **Without a release:** untick *Release* to only get the artifact on the run's summary page. A push to the repository never creates a release.
+- **Without a release:** untick *Release* to only get the artifact on the run's summary page. Nothing starts by itself: uploading files to the repository never runs a workflow and never creates a release, only **Run workflow** does.
 - **Private repository:** only you see the releases. The same workflows work unchanged in a public repository; there, leave the VB-CABLE packs out of the files you upload and give them through the workflow inputs or repository variables instead (`vbcable_url`, `VBCABLE_WIN_ZIP_URL`, `VBCABLE_DMG_URL`).
 - **macOS signing** is chosen in the macOS workflow (`adhoc-test`, `developer-id`, `developer-id-notarized`); only the notarized file is meant for other people. See [BUILDING-MACOS.md](BUILDING-MACOS.md).
 - **Description text** can be previewed on any computer with Python: `python3 scripts/release_notes.py`.

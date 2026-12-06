@@ -45,6 +45,9 @@ A virtual webcam with an HTML overlay and a virtual microphone for three systems
 - `MFCreateVirtualCamera` needs Windows 11 build 22000. Windows 10 would need a different (DirectShow) design.
 - macOS: the `macos-14` runner is retired (use `macos-15`); `AVCaptureSession.Preset.inputPriority` does not exist on macOS; `.continuityCamera` needs `#available(macOS 14.0, *)`; a camera extension only installs from a Developer ID signed build.
 - Linux: Flatpak and Snap cannot load kernel modules; Ubuntu 23.10+ restricts the browser sandbox through AppArmor, hence the profile in the `.deb`.
+- Windows: MinGW-w64 13.x no longer pulls `MAKEFOURCC` in through other headers (11.x did), so the code uses numeric constants. The `ubuntu-latest` image moved from MinGW 11 to 13 without notice, hence `windows.yml` is fixed to `ubuntu-24.04`. After touching Windows sources, also compile them against the newer headers.
+- Linux: the slim container images (`ubuntu:*`, `debian:*`) lack the `file` command that CPack needs for the dependency list of `.deb` and `.rpm`; the workflow installs it.
+- The workflows start only with **Run workflow**, on purpose: the GitHub upload page takes at most 100 files at a time and may skip dot-folders such as `.github`, so a push trigger would build half-uploaded states. After an upload, check on the repository page that `.github` and all folders are there.
 
 ## Release checklist
 1. Change `VERSION`, run `sh scripts/apply-version.sh`, add the `CHANGELOG.md` section.
