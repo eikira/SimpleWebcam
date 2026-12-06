@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SimpleWebcam
+GenericName=Virtual webcam
+Comment=Virtual webcam with an HTML overlay and a virtual microphone
+Exec=simplewebcam
+Icon=simplewebcam
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=webcam;camera;overlay;obs;virtual;
+StartupNotify=false

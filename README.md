@@ -1,0 +1,84 @@
+# SimpleWebcam
+
+A free virtual webcam for Windows 11, Linux and macOS. It takes your real webcam, lays an **HTML page on top of it** (a stream overlay, alerts, a chat box, anything a browser can show) and offers the result to every video app as the camera **"SimpleWebcam"**. A matching virtual microphone, **"SimpleWebcam Microphone"**, mixes your real microphone with the sound of the overlay.
+
+![SimpleWebcam overview](docs/images/overview.png)
+
+<sub>The pictures in this README are illustrations drawn from the real window layouts.</sub>
+
+## Requirements
+
+| You need | Details |
+|---|---|
+| **Windows 11, 64-bit** | Build 22000 or newer. Windows 10 and Windows on ARM are **not** supported (the virtual camera is a Windows 11 feature). |
+| **Administrator approval** | The setup installs a camera component, a background service and the audio driver. One UAC prompt. |
+| **A webcam** | Anything Windows lists as a camera. |
+| **WebView2 Runtime** | Part of Windows 11. Only the overlay needs it. |
+| **Camera and microphone access for desktop apps** | Windows, Settings, Privacy & security. Both switches must be on. |
+| **Windows N / KN editions** | Install the optional feature "Media Feature Pack" first. |
+
+The setup also installs the free **VB-CABLE** audio driver (VB-Audio) for the virtual microphone. Restart Windows once afterwards.
+The app checks all of this for you: **Settings > Requirements** shows what is missing and links to the fix.
+
+## Install
+
+1. Download `SimpleWebcam-Setup-x.y.z.exe` from the **Releases** page.
+2. Run it and accept the administrator prompt. The installer is not code-signed, so Windows SmartScreen may ask: click *More info*, then *Run anyway*.
+3. Restart Windows when asked (needed for the audio driver).
+4. Start **SimpleWebcam** from the Start menu. It lives in the notification area (tray).
+
+## Use
+
+![Main window](docs/images/main-window.png)
+
+1. Pick your **Input Device** and its **Device Resolution**. SimpleWebcam Output follows the device (or untick the link button to choose another size).
+2. Type a web address or press *Browse...* for a local HTML file, tick **Show overlay**. A transparent page is blended over the camera picture. *Reload* reloads it. *Interact* opens the page in a small window so you can click away a pop-up (mouse only).
+3. In your video app (Zoom, Teams, Discord, OBS, a browser...) choose the camera **SimpleWebcam** and the microphone **SimpleWebcam Microphone**. Some apps show the microphone as "CABLE Output": that is the same device.
+4. **Virtual Microphone**: choose your real microphone. Each channel (Microphone, HTML overlay) has two sliders with mute buttons: the speaker button and slider set what goes **into the virtual mic**, the headphone button and slider set what **you hear**. Your own microphone is not played back to you by default. The sliders are software only and do not touch the Windows mixer.
+5. *Hide* sends the window to the tray, *Quit* ends the app. The camera itself is kept alive by a small background service, so apps keep seeing "SimpleWebcam" even while the window is closed.
+
+### Settings and logs
+
+![Settings](docs/images/settings.png)
+
+*Settings* has **Overlay sound** (optionally lowers the overlay for the people you talk to while you speak: choose the microphone level that triggers it and how far the overlay is lowered; it drops within 20 ms and returns over 250 ms; what you hear yourself is not changed), and lets you switch logging off, choose after how many days old log files are deleted (default 14), open the log folder, and run the requirements check.
+Logs and settings live in `C:\ProgramData\SimpleWebcam\` (`logs\`, `config\`). Each log file is capped at about 4 MB.
+
+## Good to know
+
+- The overlay is rendered at a fixed 1920 x 1080 and stretched over the whole camera picture, whatever the output size.
+- Keyboard input to the overlay is not supported, only the mouse (*Interact*).
+- Overlay sound is captured from the page, so you hear it only through the monitor slider; it is turned down at the source and boosted back in the capture.
+- Output size is limited to 4096 x 2304.
+
+## How it works
+
+The app reads the webcam, blends the overlay and writes NV12 frames into shared memory. A media source DLL, loaded by Windows' own camera service (Frame Server), hands them to every app as the camera "SimpleWebcam". A small service keeps the camera registered. Audio goes through WASAPI into VB-CABLE. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Linux
+
+A separate Qt 6 version lives in [`linux/`](linux/). It offers the same camera "SimpleWebcam" (through the kernel module **v4l2loopback**) and the same microphone "SimpleWebcam Microphone" (through PulseAudio or PipeWire), with the same HTML overlay, levels, mute buttons and overlay ducking.
+
+| You need | Details |
+|---|---|
+| Distribution | Tested target: Ubuntu 24.04 and newer (the `.deb` is built there). Other distributions: build from source. |
+| Camera module | `v4l2loopback` (the `.deb` pulls in `v4l2loopback-dkms` and loads it with the label "SimpleWebcam"). With Secure Boot the kernel asks once to enroll a key. |
+| Sound | PulseAudio or PipeWire with its pulse server (the default on current desktops) and `pactl`. |
+| Tray icon | GNOME needs the "AppIndicator" extension to show it; without it the window just minimizes. |
+
+Install: `sudo apt install ./simplewebcam_0.8.0_amd64.deb`, then start **SimpleWebcam** from the menu. Keep it running: the camera only appears in other programs while the app runs. In video apps choose the camera "SimpleWebcam" and the microphone "SimpleWebcam Microphone"; ignore the entry "Monitor of SimpleWebcam Microphone (internal)".
+
+Flatpak and Snap cannot load kernel modules, so there is no such package. Build and package details: [docs/BUILDING-LINUX.md](docs/BUILDING-LINUX.md).
+
+## macOS
+
+A native Swift version lives in [`macos/`](macos/) (macOS 13 or newer). The camera "SimpleWebcam" is a CoreMediaIO camera extension; the virtual microphone is VB-CABLE (bundled unmodified), which shows up as "VB-Cable". The camera extension must be signed with a paid Apple Developer ID, so releases are built by a GitHub Actions workflow with options for signing, processor and version: see [docs/BUILDING-MACOS.md](docs/BUILDING-MACOS.md). Differences to the other versions: the output sizes are 1920x1080, 1280x720 and 640x480 at 30 fps; the overlay also plays on your speakers (it cannot be muted separately there); there is no separate monitor mix.
+
+## Build from source
+
+Windows: cross-compiled with MinGW on Linux, one script, about a minute. See [docs/BUILDING.md](docs/BUILDING.md). Linux: CMake, see [docs/BUILDING-LINUX.md](docs/BUILDING-LINUX.md). macOS: [docs/BUILDING-MACOS.md](docs/BUILDING-MACOS.md).
+
+## License
+
+The SimpleWebcam source code is released under the [MIT License](LICENSE).
+The installer additionally carries the unmodified free **VB-CABLE** driver by VB-Audio (donationware, not open source, used as their [licensing page](https://vb-audio.com/Services/licensing.htm) allows) and uses Microsoft's WebView2 loader. See [third_party/THIRD-PARTY-NOTICES.txt](third_party/THIRD-PARTY-NOTICES.txt). If you like VB-CABLE, please [support its author](https://vb-audio.com/Cable/).

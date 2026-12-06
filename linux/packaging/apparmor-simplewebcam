@@ -1,0 +1,16 @@
+# SimpleWebcam shows the HTML overlay with Chromium (QtWebEngine). Ubuntu 23.10 and newer only allow Chromium's
+# sandbox (user namespaces) for programs that have a profile like this one.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile simplewebcam /usr/bin/simplewebcam flags=(unconfined) {
+  userns,
+
+  include if exists <local/simplewebcam>
+}
+
+profile simplewebcam-webengine /usr/lib/qt6/libexec/QtWebEngineProcess flags=(unconfined) {
+  userns,
+
+  include if exists <local/simplewebcam-webengine>
+}
