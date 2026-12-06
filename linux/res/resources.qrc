@@ -1,5 +1,0 @@
-<RCC>
-    <qresource prefix="/">
-        <file alias="simplewebcam.png">simplewebcam.png</file>
-    </qresource>
-</RCC>
